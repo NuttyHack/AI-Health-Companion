@@ -21,9 +21,6 @@
       "favicon": "./assets/images/icon.png"
     },
     "plugins": [
-      [
-        
-      ],
       "expo-font",
       "expo-web-browser"
     ],

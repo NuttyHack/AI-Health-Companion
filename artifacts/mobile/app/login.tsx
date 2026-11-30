@@ -70,17 +70,29 @@ export default function LoginScreen() {
 
     try {
       if (isSignUp) {
-        await signUpWithEmail(cleanEmail, password);
-        setMessage("Account created. Check your email if confirmation is required.");
+        const result = await signUpWithEmail(cleanEmail, password, name.trim());
+        setMessage(
+          result.emailConfirmationRequired
+            ? "Your account is ready. Confirm your email from the message we sent, then sign in."
+            : "Your account is ready. You can sign in now.",
+        );
       } else {
         await signInWithEmail(cleanEmail, password);
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "We couldn’t complete that request. Please try again.",
-      );
+      const errorMessage =
+        err instanceof Error ? err.message : "We couldn’t complete that request.";
+      const normalizedError = errorMessage.toLowerCase();
+
+      if (normalizedError.includes("invalid login credentials")) {
+        setError(
+          "That email and password don’t match. If you first used an email sign-in link, choose Forgot password to set a password for your account.",
+        );
+      } else if (normalizedError.includes("email not confirmed")) {
+        setError("Confirm your email using the link we sent, then sign in.");
+      } else {
+        setError(errorMessage);
+      }
     } finally {
       setBusy(false);
     }

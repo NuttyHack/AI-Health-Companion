@@ -18,14 +18,14 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { HealthProvider } from "@/context/HealthContext";
-import { AuthProvider, useAuth } from "@/lib/auth";
+import { getSupabaseAccessToken } from "@/lib/auth";
 import { useColors } from "@/hooks/useColors";
 import LoginScreen from "@/app/login";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
 }
-setAuthTokenGetter(() => SecureStore.getItemAsync("auth_session_token"));
+setAuthTokenGetter(getSupabaseAccessToken);
 
 SplashScreen.preventAutoHideAsync();
 

@@ -1,15 +1,12 @@
 packages:
-  - "artifacts/*"
-  - "lib/*"
+  - "artifacts/api-server"
+  - "lib/api-zod"
+  - "lib/db"
 
 onlyBuiltDependencies:
   - esbuild
 
 catalog:
   '@types/node': '^20.18.0'
-  '@tanstack/react-query': '^5'
-  'drizzle-orm': '^0.38.0'
-  expo: '^52.0.0'
-  react: '18.3.1'
-  react-native: '0.76.0'
-  react-dom: '19.1.0'
+  drizzle-orm: '^0.38.0'
+  zod: '^4.0.0'

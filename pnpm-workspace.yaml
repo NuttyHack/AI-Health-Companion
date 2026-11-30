@@ -3,8 +3,8 @@ packages:
   - "lib/api-zod"
   - "lib/db"
 
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  esbuild: true
 
 catalog:
   '@types/node': '^20.18.0'

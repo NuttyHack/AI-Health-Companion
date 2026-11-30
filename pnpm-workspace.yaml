@@ -1,5 +1,7 @@
 packages:
   - "artifacts/api-server"
+  - "artifacts/mobile"
+  - "lib/api-client-react"
   - "lib/api-zod"
   - "lib/db"
 
@@ -8,5 +10,8 @@ allowBuilds:
 
 catalog:
   '@types/node': '^20.18.0'
+  '@tanstack/react-query': '^5'
   drizzle-orm: '^0.38.0'
+  react: '19.1.0'
+  react-dom: '19.1.0'
   zod: '^4.0.0'

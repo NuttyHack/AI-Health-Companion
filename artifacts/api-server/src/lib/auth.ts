@@ -1,86 +1,58 @@
-import * as client from "openid-client";
-import crypto from "crypto";
-import { type Request, type Response } from "express";
-import { db, sessionsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { createClient } from "@supabase/supabase-js";
 import type { AuthUser } from "@workspace/api-zod";
 
+const supabaseUrl = process.env["SUPABASE_URL"];
+const supabasePublishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"];
 
-export const SESSION_COOKIE = "sid";
-export const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
-
-export interface SessionData {
-  user: AuthUser;
-  access_token: string;
-  refresh_token?: string;
-  expires_at?: number;
+if (!supabaseUrl) {
+  throw new Error("SUPABASE_URL must be set.");
 }
 
-let oidcConfig: client.Configuration | null = null;
+if (!supabasePublishableKey) {
+  throw new Error("SUPABASE_PUBLISHABLE_KEY must be set.");
+}
 
-export async function getOidcConfig(): Promise<client.Configuration> {
-  if (!oidcConfig) {
-    oidcConfig = await client.discovery(
-      new URL(ISSUER_URL),
-      process.env.REPL_ID!,
-    );
+const supabase = createClient(supabaseUrl, supabasePublishableKey, {
+  auth: {
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+    persistSession: false,
+  },
+});
+
+function metadataString(
+  metadata: Record<string, unknown>,
+  ...keys: string[]
+): string | null {
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.length > 0) {
+      return value;
+    }
   }
-  return oidcConfig;
+  return null;
 }
 
-export async function createSession(data: SessionData): Promise<string> {
-  const sid = crypto.randomBytes(32).toString("hex");
-  await db.insert(sessionsTable).values({
-    sid,
-    sess: data as unknown as Record<string, unknown>,
-    expire: new Date(Date.now() + SESSION_TTL),
-  });
-  return sid;
-}
+export async function getSupabaseUser(
+  accessToken: string,
+): Promise<AuthUser | null> {
+  try {
+    const { data, error } = await supabase.auth.getUser(accessToken);
 
-export async function getSession(sid: string): Promise<SessionData | null> {
-  const [row] = await db
-    .select()
-    .from(sessionsTable)
-    .where(eq(sessionsTable.sid, sid));
+    if (error || !data.user) {
+      return null;
+    }
 
-  if (!row || row.expire < new Date()) {
-    if (row) await deleteSession(sid);
+    const metadata = data.user.user_metadata ?? {};
+
+    return {
+      id: data.user.id,
+      email: data.user.email ?? null,
+      firstName: metadataString(metadata, "given_name", "first_name", "name"),
+      lastName: metadataString(metadata, "family_name", "last_name"),
+      profileImageUrl: metadataString(metadata, "avatar_url", "picture"),
+    };
+  } catch {
     return null;
   }
-
-  return row.sess as unknown as SessionData;
-}
-
-export async function updateSession(
-  sid: string,
-  data: SessionData,
-): Promise<void> {
-  await db
-    .update(sessionsTable)
-    .set({
-      sess: data as unknown as Record<string, unknown>,
-      expire: new Date(Date.now() + SESSION_TTL),
-    })
-    .where(eq(sessionsTable.sid, sid));
-}
-
-export async function deleteSession(sid: string): Promise<void> {
-  await db.delete(sessionsTable).where(eq(sessionsTable.sid, sid));
-}
-
-export async function clearSession(
-  res: Response,
-  sid?: string,
-): Promise<void> {
-  if (sid) await deleteSession(sid);
-  res.clearCookie(SESSION_COOKIE, { path: "/" });
-}
-
-export function getSessionId(req: Request): string | undefined {
-  const authHeader = req.headers["authorization"];
-  if (authHeader?.startsWith("Bearer ")) {
-    return authHeader.slice(7);
-  }
-  return req.cookies?.[SESSION_COOKIE];
 }

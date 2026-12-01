@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Pressable, Platform, ScrollView, TextInput, Linking } from "react-native";
+import { View, Text, StyleSheet, Pressable, Platform, ScrollView, TextInput, Linking, Image } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
@@ -68,7 +68,11 @@ export default function ProfileTabScreen() {
           <View style={styles.section}>
             <View style={styles.avatarSection}>
               <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-                <Text style={styles.avatarInitials}>{(user?.firstName?.[0] || "")}{(user?.lastName?.[0] || "")}</Text>
+                {user?.profileImageUrl ? (
+                  <Image source={{ uri: user.profileImageUrl }} style={styles.avatarImage} accessibilityLabel="Profile photo" />
+                ) : (
+                  <Text style={styles.avatarInitials}>{(user?.firstName?.[0] || "")}{user?.lastName?.[0] || user?.firstName?.[1] || ""}</Text>
+                )}
               </View>
             </View>
 
@@ -77,7 +81,7 @@ export default function ProfileTabScreen() {
               <View style={styles.inputRow}>
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.mutedForeground }]}>Age</Text>
-                  <TextInput style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} value={profile.age} onChangeText={v => handleProfileUpdate("age", v)} placeholder="e.g. 35" placeholderTextColor={colors.mutedForeground} />
+                  <TextInput style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} value={profile.age || user?.age || ""} onChangeText={v => handleProfileUpdate("age", v)} placeholder="e.g. 35" placeholderTextColor={colors.mutedForeground} keyboardType="numeric" />
                 </View>
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.mutedForeground }]}>Blood Type</Text>
@@ -86,9 +90,15 @@ export default function ProfileTabScreen() {
               </View>
               <View style={styles.inputRow}>
                 <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.mutedForeground }]}>Gender</Text>
+                  <TextInput style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} value={profile.gender || user?.gender || ""} onChangeText={v => handleProfileUpdate("gender", v)} placeholder="Optional" placeholderTextColor={colors.mutedForeground} />
+                </View>
+                <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.mutedForeground }]}>Weight (kg)</Text>
                   <TextInput style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} value={profile.weight} onChangeText={v => handleProfileUpdate("weight", v)} placeholder="e.g. 70" placeholderTextColor={colors.mutedForeground} />
                 </View>
+              </View>
+              <View style={styles.inputRow}>
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.mutedForeground }]}>Height (cm)</Text>
                   <TextInput style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} value={profile.height} onChangeText={v => handleProfileUpdate("height", v)} placeholder="e.g. 175" placeholderTextColor={colors.mutedForeground} />
@@ -249,6 +259,7 @@ const styles = StyleSheet.create({
   avatarSection: { alignItems: "center", marginVertical: 16 },
   avatar: { width: 80, height: 80, borderRadius: 40, justifyContent: "center", alignItems: "center" },
   avatarInitials: { fontSize: 32, fontFamily: "Inter_700Bold", color: "#fff" },
+  avatarImage: { width: "100%", height: "100%", borderRadius: 40 },
   card: { padding: 16, borderRadius: 16, borderWidth: 1, gap: 16 },
   sectionTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
   inputRow: { flexDirection: "row", gap: 12 },

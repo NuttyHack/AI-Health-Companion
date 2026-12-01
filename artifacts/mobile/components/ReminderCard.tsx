@@ -15,6 +15,8 @@ const TYPE_ICONS: Record<Reminder["type"], keyof typeof Ionicons.glyphMap> = {
   appointment: "calendar",
   hydration: "water",
   custom: "alarm",
+  exercise: "walk",
+  checkup: "medkit",
 };
 
 export function ReminderCard({ reminder, onToggle, onDelete }: Props) {

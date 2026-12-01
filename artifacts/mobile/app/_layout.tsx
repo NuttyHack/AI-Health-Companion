@@ -16,6 +16,8 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { PatientProfileSetupScreen } from "@/components/PatientProfileSetupScreen";
+import { ProfessionalAccessScreen } from "@/components/ProfessionalAccessScreen";
 import { HealthProvider } from "@/context/HealthContext";
 import {
   AuthProvider,
@@ -40,7 +42,14 @@ const queryClient = new QueryClient();
  * fires a navigation before the auth state resolves.
  */
 function AuthGatedApp() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    user,
+    professionalStatus,
+    professionalStatusError,
+    refreshProfessionalStatus,
+  } = useAuth();
   const colors = useColors();
 
   if (isLoading) {
@@ -60,6 +69,28 @@ function AuthGatedApp() {
 
   if (!isAuthenticated) {
     return <LoginScreen />;
+  }
+
+  if (user?.accountType === "professional") {
+    if (professionalStatus !== "approved") {
+      return (
+        <ProfessionalAccessScreen
+          status={professionalStatus}
+          error={professionalStatusError}
+          onRefresh={refreshProfessionalStatus}
+        />
+      );
+    }
+
+    return (
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(professional)" />
+      </Stack>
+    );
+  }
+
+  if (user && (!user.age || !user.gender)) {
+    return <PatientProfileSetupScreen />;
   }
 
   return (

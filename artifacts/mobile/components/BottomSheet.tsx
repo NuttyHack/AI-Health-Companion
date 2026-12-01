@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
@@ -15,9 +15,11 @@ export function BottomSheet({ visible, onClose, title, children }: Props) {
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(1000)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const [isMounted, setIsMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {
+      setIsMounted(true);
       Animated.parallel([
         Animated.timing(translateY, { toValue: 0, duration: 300, useNativeDriver: true }),
         Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true })
@@ -26,14 +28,16 @@ export function BottomSheet({ visible, onClose, title, children }: Props) {
       Animated.parallel([
         Animated.timing(translateY, { toValue: 1000, duration: 250, useNativeDriver: true }),
         Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true })
-      ]).start();
+      ]).start(({ finished }) => {
+        if (finished) setIsMounted(false);
+      });
     }
   }, [visible, translateY, opacity]);
 
-  if (!visible && translateY.getValue() === 1000) return null;
+  if (!isMounted) return null;
 
   return (
-    <Modal visible={visible || translateY.getValue() < 1000} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={isMounted} transparent animationType="none" onRequestClose={onClose}>
       <Animated.View style={[styles.backdrop, { opacity }]}>
         <Pressable style={styles.backdropPressable} onPress={onClose} />
       </Animated.View>

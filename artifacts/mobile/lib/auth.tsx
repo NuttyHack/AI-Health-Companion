@@ -46,6 +46,7 @@ export type SignupDetails = {
 };
 
 export type ProfessionalStatus = "not_applicable" | "checking" | "pending" | "approved" | "rejected" | "error";
+export type EmailAuthFlow = "signin" | "signup";
 
 interface AuthContextValue {
   user: User | null;
@@ -56,13 +57,16 @@ interface AuthContextValue {
   refreshProfessionalStatus: () => void;
   savePatientBasics: (age: number, gender: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (
+  requestEmailCode: (
     email: string,
-    password: string,
-    details: SignupDetails,
-  ) => Promise<{ emailConfirmationRequired: boolean }>;
-  resetPassword: (email: string) => Promise<void>;
+    flow: EmailAuthFlow,
+    details?: SignupDetails,
+  ) => Promise<void>;
+  verifyEmailCode: (
+    email: string,
+    code: string,
+    details?: SignupDetails,
+  ) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -115,6 +119,33 @@ function getRedirectUrl(): string {
 
 function cleanEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function signupMetadata(details: SignupDetails): Record<string, unknown> {
+  const fullName = details.fullName.trim();
+  if (!fullName) throw new Error("Enter your full name.");
+
+  if (details.accountType === "professional" &&
+    (!details.professionalType || !details.organizationName?.trim() ||
+      !details.registrationBody?.trim() || !details.registrationNumber?.trim() ||
+      !details.workEmail?.trim())) {
+    throw new Error("Complete the professional and organization details.");
+  }
+
+  return {
+    account_type: details.accountType,
+    full_name: fullName,
+    ...(details.accountType === "patient"
+      ? { age: details.age, gender: details.gender || null }
+      : {
+          professional_type: details.professionalType,
+          organization_name: details.organizationName?.trim(),
+          registration_body: details.registrationBody?.trim(),
+          registration_number: details.registrationNumber?.trim(),
+          work_email: cleanEmail(details.workEmail ?? ""),
+          country: details.country?.trim() || "South Africa",
+        }),
+  };
 }
 
 function metadataString(value: unknown): string | null {
@@ -339,88 +370,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const signInWithEmail = useCallback(
-    async (email: string, password: string) => {
+  const requestEmailCode = useCallback(
+    async (email: string, flow: EmailAuthFlow, details?: SignupDetails) => {
       const normalizedEmail = cleanEmail(email);
-
       if (!normalizedEmail) throw new Error("Enter your email address.");
-      if (!password) throw new Error("Enter your password.");
 
-      const { error } = await supabase.auth.signInWithPassword({
+      const data = flow === "signup" && details ? signupMetadata(details) : undefined;
+      const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
-        password,
-      });
-
-      if (error) throw error;
-    },
-    [],
-  );
-
-  const signUpWithEmail = useCallback(
-    async (email: string, password: string, details: SignupDetails) => {
-      const normalizedEmail = cleanEmail(email);
-
-      if (!normalizedEmail) throw new Error("Enter your email address.");
-      if (password.length < 8) {
-        throw new Error("Your password must be at least 8 characters.");
-      }
-
-      const cleanName = details.fullName.trim();
-      if (!cleanName) throw new Error("Enter your full name.");
-
-      if (details.accountType === "professional") {
-        if (!details.professionalType || !details.organizationName?.trim() ||
-            !details.registrationBody?.trim() || !details.registrationNumber?.trim() ||
-            !details.workEmail?.trim()) {
-          throw new Error("Complete the professional and organization details.");
-        }
-      }
-
-      const { data, error } = await supabase.auth.signUp({
-        email: normalizedEmail,
-        password,
         options: {
-          emailRedirectTo: getRedirectUrl(),
-          data: {
-            account_type: details.accountType,
-            full_name: cleanName,
-            ...(details.accountType === "patient" ? {
-              age: details.age,
-              gender: details.gender || null,
-            } : {
-              professional_type: details.professionalType,
-              organization_name: details.organizationName?.trim(),
-              registration_body: details.registrationBody?.trim(),
-              registration_number: details.registrationNumber?.trim(),
-              work_email: cleanEmail(details.workEmail ?? ""),
-              country: details.country?.trim() || "South Africa",
-            }),
-          },
+          shouldCreateUser: flow === "signup",
+          ...(data ? { data } : {}),
         },
       });
 
       if (error) throw error;
-
-      return {
-        // Supabase returns no session when email confirmation is required.
-        emailConfirmationRequired: data.session === null,
-      };
     },
     [],
   );
 
-  const resetPassword = useCallback(async (email: string) => {
-    const normalizedEmail = cleanEmail(email);
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string, details?: SignupDetails) => {
+      const normalizedEmail = cleanEmail(email);
+      const normalizedCode = code.replace(/\s/g, "");
+      if (!normalizedEmail) throw new Error("Enter your email address.");
+      if (!/^\d{6}$/.test(normalizedCode)) throw new Error("Enter the 6-digit code from your email.");
 
-    if (!normalizedEmail) throw new Error("Enter your email address first.");
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: normalizedEmail,
+        token: normalizedCode,
+        type: "email",
+      });
+      if (error) throw error;
 
-    const { error } = await supabase.auth.resetPasswordForEmail(
-      normalizedEmail,
-      { redirectTo: getRedirectUrl() },
-    );
+      let verifiedUser = data.user;
+      if (details && verifiedUser) {
+        const metadata = {
+          ...(verifiedUser.user_metadata ?? {}),
+          ...signupMetadata(details),
+        };
+        const { data: updateData, error: updateError } = await supabase.auth.updateUser({ data: metadata });
+        if (updateError) throw updateError;
+        verifiedUser = updateData.user;
+      }
 
-    if (error) throw error;
-  }, []);
+      setUser(toUser(verifiedUser));
+    },
+    [],
+  );
 
   const logout = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
@@ -438,9 +435,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfessionalStatus,
       savePatientBasics,
       loginWithGoogle,
-      signInWithEmail,
-      signUpWithEmail,
-      resetPassword,
+      requestEmailCode,
+      verifyEmailCode,
       logout,
     }),
     [
@@ -451,9 +447,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfessionalStatus,
       savePatientBasics,
       loginWithGoogle,
-      signInWithEmail,
-      signUpWithEmail,
-      resetPassword,
+      requestEmailCode,
+      verifyEmailCode,
       logout,
     ],
   );
